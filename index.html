@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gegic Brothers</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gegic Brothers">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#08080a">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#08080a;--card:#141418;--line:#2c2c33;--silver:#d9dbe0;--dim:#8b8d95;--gold:#d8ac3c;--red:#ff5a52;--green:#43d67a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--silver);font:17px/1.4 -apple-system,system-ui,sans-serif;
+ padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 40px)}
+main{max-width:520px;margin:0 auto}
+h1{font-size:26px;margin:8px 0 16px;text-transform:uppercase;letter-spacing:2px}
+h1 em{color:var(--gold);font-style:italic}
+h2{font-size:19px;margin:0 0 4px}
+.sub{color:var(--dim);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+button,.btn{display:block;width:100%;min-height:52px;margin:8px 0;padding:10px 16px;border-radius:14px;border:1px solid var(--line);
+ background:#1d1d23;color:var(--silver);font:600 17px -apple-system,system-ui,sans-serif;text-align:center;touch-action:manipulation}
+button:active{transform:scale(.98)}
+.gold{background:linear-gradient(180deg,#f0cd6a,#b8891f);border:0;color:#141005}
+.day{text-align:left;min-height:84px;border-left:5px solid var(--gold);font-size:21px}
+.day span{display:block;font-weight:400;font-size:14px;color:var(--dim)}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1;min-width:0}
+.back{width:auto;display:inline-block;min-height:44px;margin:0}
+.red{color:var(--red);font-weight:600}
+.green{color:var(--green);font-weight:700}
+.info{font-size:15px;margin:4px 0}
+.set{display:grid;grid-template-columns:56px 1fr 1fr;gap:8px;align-items:center;margin-top:8px}
+.set small{color:var(--dim)}
+.set small b{display:block;font-size:14px}
+input,textarea{width:100%;min-height:52px;background:#0c0c0f;border:1px solid var(--line);border-radius:12px;color:var(--silver);
+ font-size:20px;padding:8px;text-align:center}
+input:focus{outline:2px solid var(--gold)}
+label{display:block;font-size:13px;color:var(--dim);margin-top:8px}
+.mini button{min-height:48px;margin:4px 0;padding:4px}
+.hist{border-top:1px solid var(--line);padding:8px 0;font-size:15px}
+.logo{display:block;width:120px;height:120px;border-radius:26px;margin:0 auto}
+.center{text-align:center}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+'use strict';
+const KEY = 'gegicBrothers.v1';
+const $app = document.getElementById('app');
+
+function defaults() {
+  const ex = {}, add = (id, name, min = 8, max = 12, step = 2.5) => ex[id] = { name, min, max, sets: 2, step };
+  add('schraeg', 'Schrägbankdrücken'); add('latzug', 'Latzug eng'); add('brust', 'Brustpresse'); add('rudern', 'Enges Rudern');
+  add('seitkabel', 'Seitheben am Kabelzug', 12, 20, 1.25); add('butterfly', 'Reverse Butterfly', 12, 20);
+  add('curlschraeg', 'Bizeps Curls an der Schrägbank', 8, 12, 1); add('trizeps', 'Trizepsdrücken', 8, 12, 1.25);
+  add('hammer', 'Hammer Curls', 8, 12, 1); add('trizepsoh', 'Trizepsdrücken Überkopf', 8, 12, 1.25);
+  add('kreuz', 'Kreuzheben'); add('hacken', 'Hackenschmidt'); add('strecker', 'Beinstrecker'); add('beuger', 'Beinbeuger');
+  add('waden', 'Wadenheben', 12, 20); add('seitkh', 'Seitheben mit Kurzhanteln', 12, 20, 1);
+  add('hip', 'Hip Thrust'); add('beinpresse', 'Beinpresse');
+  const upper = ['schraeg','latzug','brust','rudern','seitkabel','butterfly'];
+  const lower = ['strecker','beuger','waden','seitkh','butterfly'];
+  return { version: 1, ex, sessions: [], drafts: {}, days: [
+    { id: 'oa', name: 'Oberkörper A', list: [...upper, 'curlschraeg', 'trizeps'] },
+    { id: 'ua', name: 'Unterkörper A', list: ['kreuz', 'hacken', ...lower] },
+    { id: 'ob', name: 'Oberkörper B', list: [...upper, 'hammer', 'trizepsoh'] },
+    { id: 'ub', name: 'Unterkörper B', list: ['hip', 'beinpresse', ...lower] }
+  ]};
+}
+
+function valid(d) {
+  return !!d && d.version === 1 && d.ex && typeof d.ex === 'object' && Array.isArray(d.days) && d.days.length > 0 &&
+    Array.isArray(d.sessions) &&
+    Object.values(d.ex).every(e => e && typeof e.name === 'string' && [e.min, e.max, e.sets, e.step].every(Number.isFinite)) &&
+    d.days.every(x => x && typeof x.name === 'string' && /^\w+$/.test(x.id) && Array.isArray(x.list) && x.list.every(i => /^\w+$/.test(i) && d.ex[i])) &&
+    d.sessions.every(s => s && /^\w+$/.test(s.id) && !isNaN(Date.parse(s.date)) && Array.isArray(s.entries) &&
+      s.entries.every(e => e && Array.isArray(e.sets) && e.sets.every(t => t === null || (Number.isFinite(t.w) && Number.isFinite(t.r)))));
+}
+
+let data, broken = false;
+try {
+  const raw = localStorage.getItem(KEY);
+  data = raw ? JSON.parse(raw) : defaults();
+  if (!valid(data)) throw 0;
+  data.drafts = data.drafts || {};
+} catch (e) { broken = true; data = defaults(); }
+
+function save() {
+  if (broken) return; // beschädigte Daten nie überschreiben
+  try { localStorage.setItem(KEY, JSON.stringify(data)); }
+  catch (e) { alert('Speichern fehlgeschlagen! Bitte sofort eine Sicherung exportieren.'); }
+}
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => String(Math.round(n * 100) / 100).replace('.', ',');
+const num = s => { s = String(s ?? '').trim().replace(',', '.'); return s === '' || isNaN(+s) || +s < 0 ? null : +s; };
+const date = iso => new Date(iso).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+const uid = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/* ---------- Doppelte Progression ---------- */
+function lastEntry(id) {
+  for (let i = data.sessions.length - 1; i >= 0; i--) {
+    const e = data.sessions[i].entries.find(e => e.ex === id && e.sets[0]);
+    if (e) return e;
+  }
+  return null;
+}
+function target(id) {
+  const x = data.ex[id], last = lastEntry(id);
+  if (!last) return null;
+  const s = last.sets[0], up = s.r >= x.max;
+  const w = up ? Math.round((s.w + x.step) * 100) / 100 : s.w;
+  const r1 = up ? x.min : s.r + 1;
+  const r2 = Math.min(r1, Math.max(x.min, r1 - 2));
+  return { w, up, sets: Array.from({ length: x.sets }, (_, i) => i ? r2 : r1) };
+}
+
+/* ---------- Ansichten ---------- */
+let view = { name: 'home' };
+function go(name, arg) { view = { name, arg }; render(); window.scrollTo(0, 0); }
+const head = (title, back = 'home', arg = '') =>
+  `<button class="back" data-go="${back}" data-arg="${arg}">‹ Zurück</button><h1>${title}</h1>`;
+
+const views = {
+  home() {
+    const lastDone = id => { const s = [...data.sessions].reverse().find(s => s.day === id); return s ? 'Zuletzt: ' + date(s.date) : 'Noch nicht trainiert'; };
+    return `<img class="logo" src="icon-512.png" alt=""><h1 class="center">Gegic <em>Brothers</em></h1>` +
+      data.days.map(d => `<button class="day" data-go="train" data-arg="${d.id}">${esc(d.name)}${data.drafts[d.id] ? ' <b class="green">●</b>' : ''}<span>${d.list.length} Übungen · ${lastDone(d.id)}</span></button>`).join('') +
+      `<div class="row"><button data-go="history">Verlauf</button><button data-go="plan">Plan</button><button data-go="backup">Sicherung</button></div>`;
+  },
+
+  train(id) {
+    const day = data.days.find(d => d.id === id), draft = data.drafts[id] || {};
+    return head(esc(day.name)) + day.list.map(eid => {
+      const x = data.ex[eid], last = lastEntry(eid), t = target(eid);
+      let html = `<div class="card"><h2>${esc(x.name)}</h2><div class="sub">${x.sets} Sätze · ${x.min}–${x.max} Wdh.</div>`;
+      if (t) {
+        html += `<div class="info red">Letztes Mal: ${last.sets.map(s => s ? `${fmt(s.w)} kg × ${s.r}` : '–').join(' | ')}</div>` +
+          `<div class="info green">Heute: ${fmt(t.w)} kg × ${t.sets.join(' / ')}${t.up ? ' · Gewicht rauf!' : ''}</div>`;
+      }
+      for (let i = 0; i < x.sets; i++) {
+        const v = (draft[eid] || [])[i] || {};
+        const w = v.w !== undefined ? v.w : t ? fmt(t.w) : '';
+        html += `<div class="set"><small>Satz ${i + 1}${t ? `<b class="green">${t.sets[i]} Wdh.</b>` : ''}</small>
+          <input inputmode="decimal" placeholder="kg" aria-label="Gewicht Satz ${i + 1}" data-ex="${eid}" data-set="${i}" data-f="w" value="${esc(w)}">
+          <input inputmode="numeric" placeholder="Wdh." aria-label="Wiederholungen Satz ${i + 1}" data-ex="${eid}" data-set="${i}" data-f="r" value="${esc(v.r || '')}"></div>`;
+      }
+      return html + '</div>';
+    }).join('') + `<button class="gold" data-act="finish">Training abschließen</button>` +
+      (data.drafts[id] ? `<button data-act="discard">Eingaben verwerfen</button>` : '');
+  },
+
+  history() {
+    const ids = Object.keys(data.ex).filter(id => data.sessions.some(s => s.entries.some(e => e.ex === id)));
+    return head('Verlauf') + (ids.length ? '' : '<p class="sub">Noch keine Trainings gespeichert.</p>') +
+      ids.map(id => `<button data-go="exhist" data-arg="${id}">${esc(data.ex[id].name)}</button>`).join('') +
+      (data.sessions.length ? '<h1>Trainings</h1>' + [...data.sessions].reverse().map(s =>
+        `<div class="card"><h2>${esc(s.dayName)}</h2><div class="sub">${date(s.date)} · ${s.entries.length} Übungen</div><button data-act="delSession" data-id="${s.id}">Training löschen</button></div>`).join('') : '');
+  },
+
+  exhist(id) {
+    return head(esc(data.ex[id].name), 'history') + '<div class="card">' +
+      [...data.sessions].reverse().flatMap(s => s.entries.filter(e => e.ex === id).map(e =>
+        `<div class="hist"><b>${date(s.date)}</b> <span class="sub">${esc(s.dayName)}</span><br>${e.sets.map((t, i) => `Satz ${i + 1}: ${t ? `${fmt(t.w)} kg × ${t.r}` : '–'}`).join('<br>')}</div>`)).join('') + '</div>';
+  },
+
+  plan() {
+    return head('Plan') + data.days.map(d => `<button class="day" data-go="planday" data-arg="${d.id}">${esc(d.name)}<span>${d.list.map(i => esc(data.ex[i].name)).join(', ')}</span></button>`).join('');
+  },
+
+  planday(id) {
+    const d = data.days.find(d => d.id === id);
+    return head(esc(d.name), 'plan') + `<button data-act="renameDay">Trainingstag umbenennen</button>` +
+      d.list.map((eid, i) => { const x = data.ex[eid]; return `<div class="card mini"><h2>${esc(x.name)}</h2>
+        <div class="sub">${x.sets} Sätze · ${x.min}–${x.max} Wdh. · Schritt ${fmt(x.step)} kg</div>
+        <div class="row"><button data-act="up" data-i="${i}" aria-label="nach oben">▲</button><button data-act="down" data-i="${i}" aria-label="nach unten">▼</button>
+        <button data-go="edit" data-arg="${id}:${eid}">Ändern</button><button data-act="remove" data-i="${i}" aria-label="löschen">✕</button></div></div>`; }).join('') +
+      `<button class="gold" data-go="edit" data-arg="${id}:">+ Übung hinzufügen</button>`;
+  },
+
+  edit(arg) {
+    const [day, eid] = arg.split(':'), x = data.ex[eid] || { name: '', min: 8, max: 12, sets: 2, step: 2.5 };
+    const field = (id, label, value, mode) => `<label for="${id}">${label}</label><input id="${id}" value="${esc(value)}" ${mode ? `inputmode="${mode}"` : ''}>`;
+    const others = Object.entries(data.ex).filter(([i]) => !data.days.find(d => d.id === day).list.includes(i));
+    return head(eid ? 'Übung ändern' : 'Neue Übung', 'planday', day) +
+      (!eid && others.length ? `<div class="card"><div class="sub">Vorhandene Übung übernehmen (mit Verlauf):</div>${others.map(([i, o]) => `<button data-act="reuse" data-id="${i}">${esc(o.name)}</button>`).join('')}</div>` : '') +
+      `<div class="card">${field('fName', 'Name', x.name)}
+      <div class="row"><div>${field('fMin', 'Wdh. von', x.min, 'numeric')}</div><div>${field('fMax', 'Wdh. bis', x.max, 'numeric')}</div></div>
+      <div class="row"><div>${field('fSets', 'Sätze', x.sets, 'numeric')}</div><div>${field('fStep', 'Gewichtsschritt (kg)', fmt(x.step), 'decimal')}</div></div>
+      ${eid ? '<p class="sub">Änderungen gelten an allen Tagen mit dieser Übung.</p>' : ''}
+      <button class="gold" data-act="saveEx">Speichern</button></div>`;
+  },
+
+  backup() {
+    return head('Sicherung') + `<div class="card"><p>Deine Daten liegen nur auf diesem iPhone. Exportiere regelmäßig eine Sicherung, z. B. in „Dateien“ (iCloud Drive).</p>
+      <button class="gold" data-act="export">Daten exportieren</button>
+      <label class="btn">Sicherung importieren<input type="file" id="imp" accept=".json,application/json" hidden></label></div>`;
+  }
+};
+
+function render() {
+  if (broken) {
+    $app.innerHTML = `<h1>Daten beschädigt</h1><div class="card"><p>Die gespeicherten Daten konnten nicht gelesen werden. Sie wurden nicht überschrieben.</p>
+      <button data-act="raw">Rohdaten exportieren</button><button data-act="reset">Neu beginnen</button></div>`;
+    return;
+  }
+  $app.innerHTML = views[view.name](view.arg);
+}
+
+/* ---------- Aktionen ---------- */
+const curDay = () => data.days.find(d => d.id === String(view.arg).split(':')[0]);
+
+function finish() {
+  const day = curDay(), draft = data.drafts[day.id] || {}, entries = [];
+  for (const eid of day.list) {
+    const x = data.ex[eid], t = target(eid), sets = [];
+    for (let i = 0; i < x.sets; i++) {
+      const v = (draft[eid] || [])[i] || {};
+      const wRaw = v.w !== undefined ? v.w : t ? fmt(t.w) : '';
+      if (!String(v.r || '').trim()) { sets.push(null); continue; }
+      const r = num(v.r), w = num(wRaw);
+      if (r === null || !Number.isInteger(r) || r < 1) return alert(`${x.name}, Satz ${i + 1}: Bitte gültige Wiederholungen eintragen.`);
+      if (w === null) return alert(`${x.name}, Satz ${i + 1}: Gewicht fehlt (0 bei Körpergewicht).`);
+      sets.push({ w, r });
+    }
+    if (sets.some(Boolean)) entries.push({ ex: eid, sets });
+  }
+  if (!entries.length) return alert('Noch keine Wiederholungen eingetragen.');
+  const open = day.list.length - entries.length;
+  const noFirst = entries.filter(e => !e.sets[0]).length;
+  let q = 'Training abschließen und speichern?';
+  if (open) q += `\n${open} Übung(en) ohne Eintrag.`;
+  if (noFirst) q += `\n${noFirst} Übung(en) ohne Satz 1 (zählen nicht für die Steigerung).`;
+  if (!confirm(q)) return;
+  data.sessions.push({ id: uid(), date: new Date().toISOString(), day: day.id, dayName: day.name, entries });
+  delete data.drafts[day.id];
+  save(); go('home');
+}
+
+function saveEx() {
+  const [dayId, eid] = view.arg.split(':');
+  const name = document.getElementById('fName').value.trim();
+  const [min, max, sets, step] = ['fMin', 'fMax', 'fSets', 'fStep'].map(i => num(document.getElementById(i).value));
+  if (!name) return alert('Bitte einen Namen eingeben.');
+  if (![min, max, sets].every(Number.isInteger) || min < 1 || max < min || sets < 1 || sets > 10) return alert('Bitte Wiederholungen (von ≤ bis) und Sätze (1–10) prüfen.');
+  if (!(step > 0)) return alert('Der Gewichtsschritt muss größer als 0 sein.');
+  if (Object.entries(data.ex).some(([i, x]) => i !== eid && x.name.toLowerCase() === name.toLowerCase())) return alert('Diese Übung gibt es schon.');
+  const id = eid || uid();
+  data.ex[id] = { name, min, max, sets, step };
+  if (!eid) data.days.find(d => d.id === dayId).list.push(id);
+  save(); go('planday', dayId);
+}
+
+async function share(text) {
+  const name = `gegic-brothers-${new Date().toLocaleDateString('sv-SE')}.json`;
+  const file = new File([text], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); a.remove();
+}
+
+const actions = {
+  finish, saveEx,
+  discard() { if (confirm('Alle Eingaben dieses Trainings verwerfen?')) { delete data.drafts[view.arg]; save(); render(); } },
+  delSession(b) { if (confirm('Dieses Training endgültig löschen?')) { data.sessions = data.sessions.filter(s => s.id !== b.dataset.id); save(); render(); } },
+  renameDay() { const d = curDay(), n = (prompt('Neuer Name:', d.name) || '').trim(); if (n) { d.name = n; save(); render(); } },
+  up(b) { move(+b.dataset.i, -1); },
+  down(b) { move(+b.dataset.i, 1); },
+  remove(b) { const d = curDay(), i = +b.dataset.i; if (confirm(`„${data.ex[d.list[i]].name}“ aus ${d.name} entfernen? Der Verlauf bleibt erhalten.`)) { d.list.splice(i, 1); save(); render(); } },
+  reuse(b) { const d = curDay(); d.list.push(b.dataset.id); save(); go('planday', d.id); },
+  export() { share(JSON.stringify(data)); },
+  raw() { share(localStorage.getItem(KEY) || ''); },
+  reset() { if (confirm('Wirklich alle gespeicherten Daten verwerfen?')) { broken = false; data = defaults(); save(); go('home'); } }
+};
+function move(i, dir) {
+  const l = curDay().list, j = i + dir;
+  if (j < 0 || j >= l.length) return;
+  [l[i], l[j]] = [l[j], l[i]]; save(); render();
+}
+
+$app.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.go) go(b.dataset.go, b.dataset.arg);
+  else if (actions[b.dataset.act]) actions[b.dataset.act](b);
+});
+
+// Jede Eingabe sofort sichern, damit nichts verloren geht
+$app.addEventListener('input', e => {
+  const { ex, set, f } = e.target.dataset;
+  if (!ex) return;
+  const d = data.drafts[view.arg] ||= {};
+  ((d[ex] ||= [])[set] ||= {})[f] = e.target.value;
+  save();
+});
+
+$app.addEventListener('change', async e => {
+  if (e.target.id !== 'imp' || !e.target.files[0]) return;
+  try {
+    const d = JSON.parse(await e.target.files[0].text());
+    if (!valid(d)) throw 0;
+    if (!confirm(`Aktuelle Daten durch die Sicherung ersetzen (${d.sessions.length} Trainings)?`)) return;
+    d.drafts = d.drafts || {}; data = d; save(); go('home');
+  } catch (err) { alert('Das ist keine gültige Sicherung.'); }
+});
+
+render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+</script>
+</body>
+</html>
